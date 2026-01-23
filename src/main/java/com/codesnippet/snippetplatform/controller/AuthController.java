@@ -1,5 +1,6 @@
 package com.codesnippet.snippetplatform.controller;
 
+import com.codesnippet.snippetplatform.dto.LoginRequest;
 import com.codesnippet.snippetplatform.dto.RegisterRequest;
 import com.codesnippet.snippetplatform.entity.User;
 import com.codesnippet.snippetplatform.service.AuthService;
@@ -20,6 +21,12 @@ public class AuthController {
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
         User user = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body("User registered successfully: " + user.getUsername());
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+        String token = authService.login(request);
+        return ResponseEntity.ok(token);
     }
 
 }
