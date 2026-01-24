@@ -1,10 +1,9 @@
 package com.codesnippet.snippetplatform.controller;
 
-import com.codesnippet.snippetplatform.dto.CreateSnippetRequest;
-import com.codesnippet.snippetplatform.dto.SnippetResponse;
-import com.codesnippet.snippetplatform.dto.UpdateSnippetRequest;
+import com.codesnippet.snippetplatform.dto.*;
 import com.codesnippet.snippetplatform.entity.User;
 import com.codesnippet.snippetplatform.repository.UserRepository;
+import com.codesnippet.snippetplatform.service.CollaborationService;
 import com.codesnippet.snippetplatform.service.SnippetService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +26,9 @@ public class SnippetController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private CollaborationService collaborationService;
+
     @PostMapping
     public ResponseEntity<SnippetResponse> createSnippet(@Valid @RequestBody CreateSnippetRequest request) {
         UUID userId = getCurrentUserId();
@@ -36,7 +38,8 @@ public class SnippetController {
 
     @GetMapping("/{id}")
     public ResponseEntity<SnippetResponse> getSnippet(@PathVariable UUID id) {
-        SnippetResponse response = snippetService.getSnippet(id);
+        UUID userId = getCurrentUserId();
+        SnippetResponse response = snippetService.getSnippet(id, userId);
         return ResponseEntity.ok(response);
     }
 
@@ -61,6 +64,33 @@ public class SnippetController {
         return ResponseEntity.ok("Snippet deleted successfully");
     }
 
+    @PostMapping("/{id}/collaborators")
+    public ResponseEntity<CollaboratorResponse> shareSnippet(@PathVariable UUID id, @Valid @RequestBody ShareSnippetRequest request) {
+        UUID userId = getCurrentUserId();
+        CollaboratorResponse response = collaborationService.shareSnippet(id, request, userId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/{id}/collaborators")
+    public ResponseEntity<List<CollaboratorResponse>> getCollaborators(@PathVariable UUID id) {
+        UUID userId = getCurrentUserId();
+        List<CollaboratorResponse> collaborators = collaborationService.getCollaborators(id, userId);
+        return ResponseEntity.ok(collaborators);
+    }
+
+    @PutMapping("/{id}/collaborators/{userId}")
+    public ResponseEntity<CollaboratorResponse> updateCollaboratorPermission(@PathVariable UUID id, @PathVariable UUID userId, @RequestBody UpdatePermissionRequest request) {
+        UUID ownerId = getCurrentUserId();
+        CollaboratorResponse response = collaborationService.updatePermission(id, userId, request.getPermission(), ownerId);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}/collaborators/{userId}")
+    public ResponseEntity<?> removeCollaborator(@PathVariable UUID id, @PathVariable UUID userId) {
+        UUID ownerId = getCurrentUserId();
+        collaborationService.removeCollaborator(id, userId, ownerId);
+        return ResponseEntity.ok("Collaborator removed successfully");
+    }
     private UUID getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String username = auth.getName();

@@ -4,9 +4,12 @@ import com.codesnippet.snippetplatform.dto.CreateSnippetRequest;
 import com.codesnippet.snippetplatform.dto.SnippetResponse;
 import com.codesnippet.snippetplatform.dto.UpdateSnippetRequest;
 import com.codesnippet.snippetplatform.entity.Snippet;
+import com.codesnippet.snippetplatform.entity.SnippetCollaborator;
+import com.codesnippet.snippetplatform.repository.SnippetCollaboratorRepository;
 import com.codesnippet.snippetplatform.repository.SnippetRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +21,12 @@ public class SnippetService {
     @Autowired
     private SnippetRepository snippetRepository;
 
+    @Autowired
+    private SnippetCollaboratorRepository collaboratorRepository;
+
+    @Autowired
+    private CollaborationService collaborationService;
+
     public SnippetResponse createSnippet(CreateSnippetRequest request, UUID ownerId) {
         Snippet snippet = new Snippet();
         snippet.setTitle(request.getTitle());
@@ -26,29 +35,40 @@ public class SnippetService {
         snippet.setOwnerId(ownerId);
 
         Snippet saved = snippetRepository.save(snippet);
+        SnippetCollaborator ownerCollaboration = new SnippetCollaborator();
+        ownerCollaboration.setSnippetId(saved.getId());
+        ownerCollaboration.setUserId(ownerId);
+        ownerCollaboration.setPermission(SnippetCollaborator.Permission.OWNER);
+        collaboratorRepository.save(ownerCollaboration);
+
         return toResponse(saved);
     }
 
-    public SnippetResponse getSnippet(UUID snippetId) {
+    public SnippetResponse getSnippet(UUID snippetId, UUID userId) {
+
+        collaborationService.checkAccess(snippetId, userId);
         Snippet snippet = snippetRepository.findById(snippetId)
             .orElseThrow(() -> new RuntimeException("Snippet not found"));
         return toResponse(snippet);
     }
 
     public List<SnippetResponse> getUserSnippets(UUID userId) {
-        List<Snippet> snippets = snippetRepository.findByOwnerId(userId);
+        List<SnippetCollaborator> collaborations = collaboratorRepository.findByUserId(userId);
+        List<UUID> snippetIds = collaborations.stream()
+            .map(SnippetCollaborator::getSnippetId)
+            .collect(Collectors.toList());
+        List<Snippet> snippets = snippetRepository.findAllById(snippetIds);
+
         return snippets.stream()
             .map(snippet -> toResponse(snippet))
             .collect(Collectors.toList());
     }
 
     public SnippetResponse updateSnippet(UUID snippetId, UpdateSnippetRequest request, UUID userId) {
+        collaborationService.checkEditPermission(snippetId, userId);
+
         Snippet snippet = snippetRepository.findById(snippetId)
             .orElseThrow(() -> new RuntimeException("Snippet not found"));
-
-        if (!snippet.getOwnerId().equals(userId)) {
-            throw new RuntimeException("You don't own this snippet");
-        }
 
         if (request.getTitle() != null) {
             snippet.setTitle(request.getTitle());
@@ -64,6 +84,7 @@ public class SnippetService {
         return toResponse(updated);
     }
 
+    @Transactional
     public void deleteSnippet(UUID snippetId, UUID userId) {
         Snippet snippet = snippetRepository.findById(snippetId)
             .orElseThrow(() -> new RuntimeException("Snippet not found"));
@@ -71,6 +92,7 @@ public class SnippetService {
         if (!snippet.getOwnerId().equals(userId)) {
             throw new RuntimeException("You don't own this snippet");
         }
+        collaboratorRepository.deleteBySnippetId(snippetId);
 
         snippetRepository.delete(snippet);
     }
