@@ -27,6 +27,9 @@ public class SnippetService {
     @Autowired
     private CollaborationService collaborationService;
 
+    @Autowired
+    private KafkaProducerService kafkaProducerService;
+
     public SnippetResponse createSnippet(CreateSnippetRequest request, UUID ownerId) {
         Snippet snippet = new Snippet();
         snippet.setTitle(request.getTitle());
