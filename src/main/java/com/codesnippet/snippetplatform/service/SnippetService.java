@@ -5,12 +5,16 @@ import com.codesnippet.snippetplatform.dto.SnippetResponse;
 import com.codesnippet.snippetplatform.dto.UpdateSnippetRequest;
 import com.codesnippet.snippetplatform.entity.Snippet;
 import com.codesnippet.snippetplatform.entity.SnippetCollaborator;
+import com.codesnippet.snippetplatform.event.SnippetCreatedEvent;
+import com.codesnippet.snippetplatform.event.SnippetDeletedEvent;
+import com.codesnippet.snippetplatform.event.SnippetEditedEvent;
 import com.codesnippet.snippetplatform.repository.SnippetCollaboratorRepository;
 import com.codesnippet.snippetplatform.repository.SnippetRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -43,6 +47,10 @@ public class SnippetService {
         ownerCollaboration.setUserId(ownerId);
         ownerCollaboration.setPermission(SnippetCollaborator.Permission.OWNER);
         collaboratorRepository.save(ownerCollaboration);
+
+        SnippetCreatedEvent event = new SnippetCreatedEvent(ownerId, LocalDateTime.now(), saved.getId(),
+            saved.getTitle(), saved.getContent(), saved.getLanguage());
+        kafkaProducerService.publishSnippetCreatedEvent(event);
 
         return toResponse(saved);
     }
@@ -84,6 +92,11 @@ public class SnippetService {
         }
 
         Snippet updated = snippetRepository.save(snippet);
+
+        SnippetEditedEvent event = new SnippetEditedEvent(userId, LocalDateTime.now(), updated.getId(), updated.getTitle(),
+            updated.getContent(), updated.getLanguage(), updated.getCurrentVersion());
+        kafkaProducerService.publishSnippetEditedEvent(event);
+
         return toResponse(updated);
     }
 
@@ -95,8 +108,9 @@ public class SnippetService {
         if (!snippet.getOwnerId().equals(userId)) {
             throw new RuntimeException("You don't own this snippet");
         }
+        SnippetDeletedEvent event = new SnippetDeletedEvent(userId, LocalDateTime.now(),snippetId, snippet.getTitle());
+        kafkaProducerService.publishSnippetDeletedEvent(event);
         collaboratorRepository.deleteBySnippetId(snippetId);
-
         snippetRepository.delete(snippet);
     }
 

@@ -49,6 +49,7 @@ public class Snippet {
     @PreUpdate
     public void onUpdate() {
         updatedAt = LocalDateTime.now();
+        currentVersion++;
     }
 
 }

@@ -5,6 +5,7 @@ import com.codesnippet.snippetplatform.dto.ShareSnippetRequest;
 import com.codesnippet.snippetplatform.entity.Snippet;
 import com.codesnippet.snippetplatform.entity.SnippetCollaborator;
 import com.codesnippet.snippetplatform.entity.User;
+import com.codesnippet.snippetplatform.event.*;
 import com.codesnippet.snippetplatform.repository.SnippetCollaboratorRepository;
 import com.codesnippet.snippetplatform.repository.SnippetRepository;
 import com.codesnippet.snippetplatform.repository.UserRepository;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,6 +29,9 @@ public class CollaborationService {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private KafkaProducerService kafkaProducerService;
 
     public CollaboratorResponse shareSnippet(UUID snippetId, ShareSnippetRequest request, UUID ownerId) {
 
@@ -50,6 +55,9 @@ public class CollaborationService {
         collaborator.setPermission(request.getPermission());
 
         SnippetCollaborator saved = collaboratorRepository.save(collaborator);
+
+        CollaboratorAddedEvent event = new CollaboratorAddedEvent(ownerId, LocalDateTime.now(), snippetId, sharingWith.getId(), request.getPermission());
+        kafkaProducerService.publishCollaboratorAddedEvent(event);
 
         return toResponse(saved, sharingWith.getUsername());
     }
@@ -84,8 +92,12 @@ public class CollaborationService {
         }
         SnippetCollaborator collaborator = collaboratorRepository.findBySnippetIdAndUserId(snippetId, collaboratorUserId)
             .orElseThrow(() -> new RuntimeException("Collaboration not found"));
+
+        SnippetCollaborator.Permission oldPermission = collaborator.getPermission();
         collaborator.setPermission(newPermission);
         SnippetCollaborator updated = collaboratorRepository.save(collaborator);
+        CollaboratorPermissionChangedEvent event = new CollaboratorPermissionChangedEvent(ownerId, LocalDateTime.now(), snippetId, collaboratorUserId, oldPermission, newPermission);
+        kafkaProducerService.publishCollaboratorPermissionChangedEvent(event);
 
         User user = userRepository.findById(collaboratorUserId)
             .orElseThrow(() -> new RuntimeException("User not found"));
@@ -106,6 +118,10 @@ public class CollaborationService {
 
         SnippetCollaborator collaborator = collaboratorRepository.findBySnippetIdAndUserId(snippetId, collaboratorUserId)
             .orElseThrow(() -> new RuntimeException("Collaboration not found"));
+
+        CollaboratorRemovedEvent event = new CollaboratorRemovedEvent(ownerId, LocalDateTime.now(), snippetId, collaboratorUserId);
+        kafkaProducerService.publishCollaboratorRemovedEvent(event);
+
         collaboratorRepository.delete(collaborator);
     }
 
