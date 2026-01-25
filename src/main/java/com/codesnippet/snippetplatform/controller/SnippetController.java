@@ -1,7 +1,9 @@
 package com.codesnippet.snippetplatform.controller;
 
 import com.codesnippet.snippetplatform.dto.*;
+import com.codesnippet.snippetplatform.entity.EventHistory;
 import com.codesnippet.snippetplatform.entity.User;
+import com.codesnippet.snippetplatform.repository.EventHistoryRepository;
 import com.codesnippet.snippetplatform.repository.UserRepository;
 import com.codesnippet.snippetplatform.service.CollaborationService;
 import com.codesnippet.snippetplatform.service.SnippetService;
@@ -28,6 +30,9 @@ public class SnippetController {
 
     @Autowired
     private CollaborationService collaborationService;
+
+    @Autowired
+    private EventHistoryRepository eventHistoryRepository;
 
     @PostMapping
     public ResponseEntity<SnippetResponse> createSnippet(@Valid @RequestBody CreateSnippetRequest request) {
@@ -91,6 +96,15 @@ public class SnippetController {
         collaborationService.removeCollaborator(id, userId, ownerId);
         return ResponseEntity.ok("Collaborator removed successfully");
     }
+
+    @GetMapping("/{snippetId}/history")
+    public ResponseEntity<List<EventHistory>> getHistory(@PathVariable UUID snippetId) {
+        UUID userId = getCurrentUserId();
+        collaborationService.checkAccess(snippetId, userId);
+        List<EventHistory> history = eventHistoryRepository.findBySnippetIdOrderByTimestampAsc(snippetId);
+        return ResponseEntity.ok(history);
+    }
+
     private UUID getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String username = auth.getName();
