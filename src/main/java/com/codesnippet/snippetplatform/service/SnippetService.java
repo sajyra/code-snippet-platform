@@ -8,8 +8,10 @@ import com.codesnippet.snippetplatform.entity.SnippetCollaborator;
 import com.codesnippet.snippetplatform.event.SnippetCreatedEvent;
 import com.codesnippet.snippetplatform.event.SnippetDeletedEvent;
 import com.codesnippet.snippetplatform.event.SnippetEditedEvent;
+import com.codesnippet.snippetplatform.lock.LockService;
 import com.codesnippet.snippetplatform.repository.SnippetCollaboratorRepository;
 import com.codesnippet.snippetplatform.repository.SnippetRepository;
+import org.redisson.api.RLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +35,9 @@ public class SnippetService {
 
     @Autowired
     private KafkaProducerService kafkaProducerService;
+
+    @Autowired
+    private LockService lockService;
 
     public SnippetResponse createSnippet(CreateSnippetRequest request, UUID ownerId) {
         Snippet snippet = new Snippet();
@@ -78,26 +83,35 @@ public class SnippetService {
     public SnippetResponse updateSnippet(UUID snippetId, UpdateSnippetRequest request, UUID userId) {
         collaborationService.checkEditPermission(snippetId, userId);
 
-        Snippet snippet = snippetRepository.findById(snippetId)
-            .orElseThrow(() -> new RuntimeException("Snippet not found"));
-
-        if (request.getTitle() != null) {
-            snippet.setTitle(request.getTitle());
-        }
-        if (request.getContent() != null) {
-            snippet.setContent(request.getContent());
-        }
-        if (request.getLanguage() != null) {
-            snippet.setLanguage(request.getLanguage());
+        RLock lock = lockService.acquireSnippetLock(snippetId);
+        if (lock == null) {
+            throw new RuntimeException("Snippet is currently being edited by another user. Please try again later.");
         }
 
-        Snippet updated = snippetRepository.save(snippet);
+        try {
+            Snippet snippet = snippetRepository.findById(snippetId)
+                .orElseThrow(() -> new RuntimeException("Snippet not found"));
 
-        SnippetEditedEvent event = new SnippetEditedEvent(userId, LocalDateTime.now(), updated.getId(), updated.getTitle(),
-            updated.getContent(), updated.getLanguage(), updated.getCurrentVersion());
-        kafkaProducerService.publishSnippetEditedEvent(event);
+            if (request.getTitle() != null) {
+                snippet.setTitle(request.getTitle());
+            }
+            if (request.getContent() != null) {
+                snippet.setContent(request.getContent());
+            }
+            if (request.getLanguage() != null) {
+                snippet.setLanguage(request.getLanguage());
+            }
 
-        return toResponse(updated);
+            Snippet updated = snippetRepository.save(snippet);
+
+            SnippetEditedEvent event = new SnippetEditedEvent(userId, LocalDateTime.now(), updated.getId(), updated.getTitle(),
+                updated.getContent(), updated.getLanguage(), updated.getCurrentVersion());
+            kafkaProducerService.publishSnippetEditedEvent(event);
+
+            return toResponse(updated);
+        } finally {
+            lockService.releaseLock(lock);
+        }
     }
 
     @Transactional

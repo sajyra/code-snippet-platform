@@ -1,6 +1,7 @@
 package com.codesnippet.snippetplatform.service;
 
 import com.codesnippet.snippetplatform.event.*;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,12 +9,12 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
+@Slf4j
 public class KafkaProducerService {
 
     @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
 
-    private static final Logger log = LoggerFactory.getLogger(KafkaProducerService.class);
     private static final String TOPIC = "snippet-events";
 
     public void publishSnippetCreatedEvent(SnippetCreatedEvent event) {
