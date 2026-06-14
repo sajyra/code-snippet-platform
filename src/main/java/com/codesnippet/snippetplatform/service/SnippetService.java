@@ -89,6 +89,7 @@ public class SnippetService {
         }
 
         try {
+
             Snippet snippet = snippetRepository.findById(snippetId)
                 .orElseThrow(() -> new RuntimeException("Snippet not found"));
 
